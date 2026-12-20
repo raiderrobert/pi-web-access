@@ -1,4 +1,4 @@
-import { buildSessionContext, type ExtensionAPI, type ExtensionContext, type SessionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, SessionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 export type WebCapability = "search" | "source-check" | "fetch" | "stored-content";
@@ -62,7 +62,13 @@ function transcriptTools(messages: SessionContext["messages"]): { declared: Set<
 	return { declared, mentioned };
 }
 
-export function registerWebToolActivation(pi: ExtensionAPI, tools: ReadonlyArray<WebActivationTool>, mode: "auto" | "dynamic"): void {
+function sessionMessages(ctx: ExtensionContext): SessionContext["messages"] {
+	const manager = ctx.sessionManager;
+	if (typeof manager.buildSessionProjection === "function") return manager.buildSessionProjection().messages;
+	return manager.getBranch().flatMap(entry => entry.type === "message" ? [entry.message] : []);
+}
+
+export function registerWebToolActivation(pi: ExtensionAPI, tools: ReadonlyArray<WebActivationTool>, mode: "auto" | "dynamic", activate?: () => Promise<unknown>): void {
 	if (tools.length === 0) return;
 	if (!supportsDynamicTools(pi)) {
 		console.warn("[pi-web-access] Dynamic tool activation requires Pi 0.86.0 or newer; web tools remain eagerly available.");
@@ -79,6 +85,7 @@ export function registerWebToolActivation(pi: ExtensionAPI, tools: ReadonlyArray
 		promptSnippet: `If tools for ${capabilities} are not already available, call web_enable first whenever current, external, or linked information could help; the tools appear on the next model request.`,
 		parameters,
 		async execute() {
+			await activate?.();
 			const registered = new Set(pi.getAllTools().map(tool => tool.name));
 			const unavailable = names.filter(name => !registered.has(name));
 			if (unavailable.length > 0) {
@@ -126,7 +133,7 @@ export function registerWebToolActivation(pi: ExtensionAPI, tools: ReadonlyArray
 	function selectFromSession(ctx: ExtensionContext): boolean {
 		if (!loaderAvailable()) return false;
 		try {
-			const messages = buildSessionContext(ctx.sessionManager.getBranch()).messages;
+			const messages = sessionMessages(ctx);
 			const { declared, mentioned } = transcriptTools(messages);
 			if (declared && ![LOADER_NAME, ...names].some(name => mentioned.has(name))) {
 				// The branch recorded its tools before this extension was installed. Pi activates extension
@@ -165,7 +172,7 @@ export function registerWebToolActivation(pi: ExtensionAPI, tools: ReadonlyArray
 	pi.on("model_select", (_event, ctx) => {
 		if (mode === "auto" && ctx.isIdle() && undeclared !== undefined && undeclared === activationState()
 			&& loaderSelected !== addsToolsWithoutCheckpoint(ctx.model)
-			&& buildSessionContext(ctx.sessionManager.getBranch()).messages.length === 0) decide(ctx);
+			&& sessionMessages(ctx).length === 0) decide(ctx);
 	});
 	pi.on("before_agent_start", () => {
 		if (!loaderSelected || !loaderAvailable() || pi.getActiveTools().includes(LOADER_NAME)) return;

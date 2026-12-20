@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { homedir } from "node:os";
 import packageJson from "./package.json" with { type: "json" };
 
 // major.minor.patch as one comparable number; undefined for anything else.
@@ -12,7 +12,7 @@ const versionNumber = (version: unknown) => typeof version === "string" && /^\d+
 
 export async function showUpgradeNotice(
 	ctx: { hasUI: boolean; ui: { notify(message: string, type: "info"): void } },
-	stateDir = join(getAgentDir(), "pi-web-access"),
+	stateDir = join(process.env.PI_CODING_AGENT_DIR?.replace(/^~(?=\/|$)/, homedir()) || join(homedir(), ".pi", "agent"), "pi-web-access"),
 	// npm installs run the bundle in dist/, a checkout runs this file from the package root.
 	changelogPath = fileURLToPath(new URL(/\/dist\/[^/]+$/.test(import.meta.url) ? "../CHANGELOG.md" : "./CHANGELOG.md", import.meta.url)),
 	version = packageJson.version,

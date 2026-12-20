@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const indexSrc = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+const indexSrc = ["index", "runtime", "extension-config"].map(name => readFileSync(new URL(`../${name}.ts`, import.meta.url), "utf8")).join("\n");
 
 test("web_search curator state is keyed per tool call for parallel calls", () => {
 	assert.match(indexSrc, /const pendingCurates = new Map<string, PendingCurate>\(\)/);

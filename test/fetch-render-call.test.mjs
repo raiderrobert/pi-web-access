@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { before, test } from "node:test";
 
 import initializeExtension from "../index.ts";
 
@@ -19,6 +19,13 @@ const theme = {
 	bold: text => text,
 	fg: (_name, text) => text,
 };
+
+before(async () => {
+	await new Promise(invalidate => {
+		const pending = getTool("web_search").renderCall({}, theme, { invalidate });
+		assert.deepEqual(pending.render(120), []);
+	});
+});
 
 test("fetch_content renderCall falls back to url when urls is empty", () => {
 	const tool = getTool("fetch_content");

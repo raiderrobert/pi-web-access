@@ -133,7 +133,7 @@ test("non-error result yields null so the caller falls through to the success re
 // buildSearchErrorPlan on the error path (mutation-proof against reverting the
 // integration back to the dead-end single-line return). ---
 const indexPath = fileURLToPath(new URL("../index.ts", import.meta.url));
-const indexSrc = readFileSync(indexPath, "utf8");
+const indexSrc = readFileSync(indexPath, "utf8") + readFileSync(new URL("../renderers.ts", import.meta.url), "utf8") + readFileSync(new URL("../runtime.ts", import.meta.url), "utf8");
 
 test("index.ts imports buildSearchErrorPlan and wires it into the web_search error path", () => {
 	assert.match(indexSrc, /import \{ buildSearchErrorPlan, type SearchErrorDetails, type SearchErrorPlan \} from "\.\/render-search-error\.ts";/);

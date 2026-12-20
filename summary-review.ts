@@ -18,7 +18,8 @@ const PREFERRED_SUMMARY_MODELS = [
 	{ provider: "deepseek", id: "deepseek-v4-flash" },
 ] as const;
 
-export const SUMMARY_GENERATION_DEADLINE_MS = 30_000;
+import { SUMMARY_GENERATION_DEADLINE_MS } from "./extension-config.ts";
+export { SUMMARY_GENERATION_DEADLINE_MS };
 
 export interface SummaryMeta {
 	model: string | null;
