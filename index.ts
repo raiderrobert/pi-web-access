@@ -1,14 +1,15 @@
 import type { AgentToolResult, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Component, KeyId } from "@earendil-works/pi-tui";
+import type { Component } from "@earendil-works/pi-tui";
 import { Type, type TOptional, type TString, type TUnsafe } from "typebox";
 export type { ProviderAvailability } from "./gemini-search.ts";
 import { parseStringifiedArrays } from "./tool-arguments.ts";
 import { registerWebToolActivation } from "./tool-activation.ts";
+import { activationTools, DEFAULT_SHORTCUTS, isCommandEnabled, registerInteractions, resolveToolNames } from "./entry-config.ts";
 import { showUpgradeNotice } from "./upgrade-notice.ts";
 import { registerCuratorRunLifecycle } from "./curator-run.ts";
 import { getRetrievalOnlyPolicy, RETRIEVAL_ONLY_DESCRIPTION_SUFFIX } from "./retrieval-only.ts";
 import { getAllowedSearchProviders, RESOLVED_SEARCH_PROVIDERS, type SearchProvider } from "./search-config.ts";
-import { DEFAULT_TOOL_NAMES, getMaxInlineContentChars, isToolEnabled, resolveFetchModeConfig, storedContentSourceNames, WEB_SEARCH_CONFIG_PATH, type FetchMode, type ToolNames, type WebSearchConfig } from "./web-config.ts";
+import { getMaxInlineContentChars, isToolEnabled, resolveFetchModeConfig, storedContentSourceNames, WEB_SEARCH_CONFIG_PATH, type FetchMode, type WebSearchConfig } from "./web-config.ts";
 import { loadConfigForExtensionInit } from "./extension-config.ts";
 export { getSummaryGenerationDeadlineMs, getSummaryInstructions, resolveCuratorDefaultProvider } from "./extension-config.ts";
 export type CuratorProvider = SearchProvider;
@@ -76,8 +77,6 @@ const fetchContentOutputSchema = Type.Object({
 	})),
 });
 
-const TOOL_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
-const DEFAULT_SHORTCUTS = { curate: "ctrl+shift+s", activity: "ctrl+shift+w" } satisfies Record<string, KeyId>;
 const FETCH_MODE_DESCRIPTIONS: Record<FetchMode, string> = {
 	readable: "main text as markdown",
 	raw: "exact text body, direct HTTP only; no video or clone options",
@@ -85,40 +84,12 @@ const FETCH_MODE_DESCRIPTIONS: Record<FetchMode, string> = {
 	extract: "read typed values named in fields; no auth",
 };
 
-function isCommandEnabled(config: WebSearchConfig, name: "websearch" | "curator" | "search" | "google-account"): boolean {
-	return config.commands?.[name]?.enabled !== false;
-}
-
-function resolveToolNames(config: WebSearchConfig): ToolNames {
-	if (config.toolNames !== undefined && (!config.toolNames || typeof config.toolNames !== "object" || Array.isArray(config.toolNames))) {
-		throw new Error(`toolNames in ${WEB_SEARCH_CONFIG_PATH} must be an object`);
-	}
-	const names = { ...DEFAULT_TOOL_NAMES };
-	for (const key of Object.keys(DEFAULT_TOOL_NAMES) as Array<keyof ToolNames>) {
-		const value = config.toolNames?.[key];
-		if (value === undefined) continue;
-		if (typeof value !== "string") throw new Error(`toolNames.${key} in ${WEB_SEARCH_CONFIG_PATH} must be a string`);
-		const trimmed = value.trim();
-		if (!TOOL_NAME_PATTERN.test(trimmed)) {
-			throw new Error(`toolNames.${key} in ${WEB_SEARCH_CONFIG_PATH} must start with a letter and contain only letters, numbers, underscores, or hyphens`);
-		}
-		names[key] = trimmed;
-	}
-	const registeredKeys = (Object.keys(DEFAULT_TOOL_NAMES) as Array<keyof ToolNames>)
-		.filter(key => isToolEnabled(config, key));
-	const seen = new Map<string, keyof ToolNames>();
-	for (const key of registeredKeys) {
-		const name = names[key];
-		if (name === "web_enable") throw new Error(`toolNames.${key} in ${WEB_SEARCH_CONFIG_PATH} uses reserved loader name web_enable`);
-		const previous = seen.get(name);
-		if (previous) throw new Error(`toolNames.${key} duplicates toolNames.${previous} in ${WEB_SEARCH_CONFIG_PATH}`);
-		seen.set(name, key);
-	}
-	return names;
-}
-
 export default function (pi: ExtensionAPI) {
-	const initConfig = loadConfigForExtensionInit();
+	registerExtension(pi);
+}
+
+export function registerExtension(pi: ExtensionAPI, bootstrap?: { config: WebSearchConfig; session?: ExtensionContext }) {
+	const initConfig = bootstrap?.config ?? loadConfigForExtensionInit();
 	// Fixes the process-wide policy, so definitions and every later check agree. Outside
 	// loadConfigForExtensionInit, which logs config errors instead of throwing: a bad policy value
 	// must stop the extension. An unparseable config leaves {} here (env only); every model route
@@ -169,13 +140,12 @@ export default function (pi: ExtensionAPI) {
 		.map(mode => `${mode}${mode === fetchModeConfig.defaultMode ? " (default)" : ""}: ${FETCH_MODE_DESCRIPTIONS[mode]}`)
 		.join("; ");
 	const curateKey = initConfig.shortcuts?.curate || DEFAULT_SHORTCUTS.curate;
-	const activityKey = initConfig.shortcuts?.activity || DEFAULT_SHORTCUTS.activity;
 	const googleAccountCommand = isCommandEnabled(initConfig, "google-account") ? "/google-account" : undefined;
 
 	type Runtime = ReturnType<typeof import("./runtime.ts").createRuntime>;
 	let runtime: Runtime | undefined;
 	let loading: Promise<Runtime> | undefined;
-	let session: ExtensionContext | undefined;
+	let session = bootstrap?.session;
 
 	function activate(): Promise<Runtime> {
 		return loading ??= import("./runtime.ts").then(module => {
@@ -189,16 +159,6 @@ export default function (pi: ExtensionAPI) {
 			throw error;
 		});
 	}
-
-	pi.registerShortcut(curateKey, {
-		description: "Review search results",
-		handler: async ctx => (await activate()).curate(ctx),
-	});
-
-	pi.registerShortcut(activityKey, {
-		description: "Toggle web search activity",
-		handler: async ctx => (await activate()).activity(ctx),
-	});
 
 	// web_search calls a tool made, such as a codemode script, reach the tool_call
 	// handlers before execute with parentToolCallId set; execute consumes the id.
@@ -406,30 +366,11 @@ export default function (pi: ExtensionAPI) {
 	// Deferred tools are never declared on registration, so web_enable must stay the model's route
 	// to them: auto's eager path would leave a session with neither the tools nor the loader.
 	// "none" skips it on purpose: codemode scripts and tool_search still reach deferred tools.
-	if (toolActivation !== "eager" && toolActivation !== "none") registerWebToolActivation(pi, [
-		...(webSearchEnabled ? [{ name: toolNames.webSearch, capability: "search" as const }] : []),
-		...(sourceCheckEnabled ? [{ name: toolNames.sourceCheck, capability: "source-check" as const }] : []),
-		...(fetchContentEnabled ? [{ name: toolNames.fetchContent, capability: "fetch" as const }] : []),
-		...(getSearchContentEnabled ? [{ name: toolNames.getSearchContent, capability: "stored-content" as const }] : []),
-	], toolExposure === "deferred" ? "dynamic" : toolActivation, activate);
-
-	if (isCommandEnabled(initConfig, "websearch")) pi.registerCommand("websearch", {
-		description: "Open web search curator",
-		handler: async (args, ctx) => (await activate()).websearchCommand(args, ctx),
-	});
-
-	if (isCommandEnabled(initConfig, "curator")) pi.registerCommand("curator", {
-		description: "Toggle or configure the search curator workflow",
-		handler: async (args, ctx) => (await activate()).curatorCommand(args, ctx),
-	});
-
-	if (googleAccountCommand) pi.registerCommand("google-account", {
-		description: "Show the active Google account for Gemini Web, or turn its browser cookie access on or off",
-		handler: async (args, ctx) => (await activate()).googleAccountCommand(args, ctx),
-	});
-
-	if (isCommandEnabled(initConfig, "search")) pi.registerCommand("search", {
-		description: "Browse stored web search results",
-		handler: async (args, ctx) => (await activate()).searchCommand(args, ctx),
-	});
+	const activation = toolActivation === "eager" || toolActivation === "none" ? undefined
+		: registerWebToolActivation(pi, activationTools(initConfig, toolNames), bootstrap || toolExposure === "deferred" ? "dynamic" : toolActivation, activate, !!bootstrap);
+	if (!bootstrap) registerInteractions(pi, initConfig, activate);
+	if (bootstrap?.session) {
+		void showUpgradeNotice(bootstrap.session).catch(error => console.error("Failed to show the pi-web-access upgrade notice:", error));
+	}
+	return { activate, activation };
 }

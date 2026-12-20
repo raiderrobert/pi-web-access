@@ -14,7 +14,7 @@ export async function showUpgradeNotice(
 	ctx: { hasUI: boolean; ui: { notify(message: string, type: "info"): void } },
 	stateDir = join(process.env.PI_CODING_AGENT_DIR?.replace(/^~(?=\/|$)/, homedir()) || join(homedir(), ".pi", "agent"), "pi-web-access"),
 	// npm installs run the bundle in dist/, a checkout runs this file from the package root.
-	changelogPath = fileURLToPath(new URL(/\/dist\/[^/]+$/.test(import.meta.url) ? "../CHANGELOG.md" : "./CHANGELOG.md", import.meta.url)),
+	changelogPath = fileURLToPath(new URL(/\/dist\/chunks\/[^/]+$/.test(import.meta.url) ? "../../CHANGELOG.md" : "./CHANGELOG.md", import.meta.url)),
 	version = packageJson.version,
 ): Promise<void> {
 	if (!ctx.hasUI) return;

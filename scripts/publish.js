@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const manifestPath = "package.json";
-const RESTORED_ENTRY = "./index.ts";
+const RESTORED_ENTRY = "./bootstrap.ts";
 
 function restore() {
   try {

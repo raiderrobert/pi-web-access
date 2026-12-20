@@ -21,6 +21,6 @@ const externals = [
 
 const options = { bundle: true, format: "esm", platform: "node", target: "node20", outdir: "dist", outbase: ".", logLevel: "info" };
 rmSync("dist/chunks", { recursive: true, force: true });
-buildSync({ ...options, entryPoints: ["index.ts"], external: externals, splitting: true, chunkNames: "chunks/[name]-[hash]" });
+buildSync({ ...options, entryPoints: { index: "bootstrap.ts" }, external: externals, splitting: true, minify: true, chunkNames: "chunks/[name]-[hash]" });
 buildSync({ ...options, entryPoints: ["mcp-cli.ts"], external: externals.filter((name) => name !== "typebox") });
 chmodSync("dist/mcp-cli.js", 0o755);

@@ -15,7 +15,7 @@
     "audit:runtime": "npm audit --omit=dev --omit=peer",
     "build": "node scripts/build.js",
     "prepublishOnly": "npm run build && node scripts/pi-extensions-dist.js dist",
-    "postpublish": "node scripts/pi-extensions-dist.js index.ts",
+    "postpublish": "node scripts/pi-extensions-dist.js bootstrap.ts",
     "release": "node scripts/publish.js"
   },
   "keywords": [
@@ -89,7 +89,7 @@
   },
   "pi": {
     "extensions": [
-      "./index.ts"
+      "./bootstrap.ts"
     ],
     "video": "https://github.com/nicobailon/pi-web-access/raw/refs/heads/main/pi-web-fetch-demo.mp4"
   }

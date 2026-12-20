@@ -3,38 +3,11 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { isIP } from "node:net";
-import { homedir, hostname, tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 
-let cachedWebSearchConfigDir: string | undefined;
-
-export function getWebSearchConfigDir(): string {
-	if (cachedWebSearchConfigDir) return cachedWebSearchConfigDir;
-
-	const explicitDir = process.env.PI_CODING_AGENT_DIR;
-	if (explicitDir) return cachedWebSearchConfigDir = explicitDir;
-
-	const xdgConfigHome = process.env.XDG_CONFIG_HOME;
-	if (xdgConfigHome) {
-		const xdgDir = join(xdgConfigHome, "pi");
-		if (existsSync(join(xdgDir, "web-search.json"))) return cachedWebSearchConfigDir = xdgDir;
-
-		const legacyDir = join(homedir(), ".pi");
-		if (existsSync(join(legacyDir, "web-search.json"))) return cachedWebSearchConfigDir = legacyDir;
-		return cachedWebSearchConfigDir = xdgDir;
-	}
-	const agentDir = join(homedir(), ".pi", "agent");
-	if (existsSync(join(agentDir, "web-search.json"))) return cachedWebSearchConfigDir = agentDir;
-
-	const legacyDir = join(homedir(), ".pi");
-	if (existsSync(join(legacyDir, "web-search.json"))) return cachedWebSearchConfigDir = legacyDir;
-
-	return cachedWebSearchConfigDir = agentDir;
-}
-
-export function getWebSearchConfigPath(): string {
-	return join(getWebSearchConfigDir(), "web-search.json");
-}
+import { getWebSearchConfigPath } from "./entry-config.ts";
+export { getWebSearchConfigDir, getWebSearchConfigPath } from "./entry-config.ts";
 
 interface ApiBaseUrlOptions {
 	configKey: string;

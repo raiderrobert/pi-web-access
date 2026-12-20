@@ -1,20 +1,6 @@
 import type { ExtensionAPI, ExtensionContext, SessionContext } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
-
-export type WebCapability = "search" | "source-check" | "fetch" | "stored-content";
-
-export interface WebActivationTool {
-	name: string;
-	capability: WebCapability;
-}
-
-const LOADER_NAME = "web_enable";
-const CAPABILITY_LABELS: Record<WebCapability, string> = {
-	search: "web search",
-	"source-check": "source checking",
-	fetch: "content fetching",
-	"stored-content": "stored-result retrieval",
-};
+import { LOADER_NAME, registerLoader, type WebActivationTool } from "./entry-config.ts";
+export type { WebActivationTool, WebCapability } from "./entry-config.ts";
 
 function supportsDynamicTools(pi: ExtensionAPI): boolean {
 	if (typeof pi.getAllTools !== "function" || typeof pi.getActiveTools !== "function" || typeof pi.setActiveTools !== "function") return false;
@@ -68,59 +54,51 @@ function sessionMessages(ctx: ExtensionContext): SessionContext["messages"] {
 	return manager.getBranch().flatMap(entry => entry.type === "message" ? [entry.message] : []);
 }
 
-export function registerWebToolActivation(pi: ExtensionAPI, tools: ReadonlyArray<WebActivationTool>, mode: "auto" | "dynamic", activate?: () => Promise<unknown>): void {
+export function registerWebToolActivation(pi: ExtensionAPI, tools: ReadonlyArray<WebActivationTool>, mode: "auto" | "dynamic", activate?: () => Promise<unknown>, loaderRegistered = false) {
 	if (tools.length === 0) return;
-	if (!supportsDynamicTools(pi)) {
+	if (!loaderRegistered && !supportsDynamicTools(pi)) {
 		console.warn("[pi-web-access] Dynamic tool activation requires Pi 0.86.0 or newer; web tools remain eagerly available.");
 		return;
 	}
 	const names = tools.map(tool => tool.name);
-	const capabilities = tools.map(tool => CAPABILITY_LABELS[tool.capability]).join(", ");
 
-	const parameters = Type.Object({}, { additionalProperties: false });
-	pi.registerTool<typeof parameters, Record<string, unknown>>({
-		name: LOADER_NAME,
-		label: "Enable Web Access",
-		description: "Enable configured pi-web-access tools for web research and content retrieval. Does not search or fetch. Enabled tools are available on the next model request; disabled capabilities remain unavailable.",
-		promptSnippet: `If tools for ${capabilities} are not already available, call web_enable first whenever current, external, or linked information could help; the tools appear on the next model request.`,
-		parameters,
-		async execute() {
-			await activate?.();
-			const registered = new Set(pi.getAllTools().map(tool => tool.name));
-			const unavailable = names.filter(name => !registered.has(name));
-			if (unavailable.length > 0) {
-				return {
-					isError: true,
-					content: [{ type: "text" as const, text: `Cannot enable unavailable tools: ${unavailable.join(", ")}.` }],
-					details: { unavailable },
-				};
+	async function execute() {
+		await activate?.();
+		const registered = new Set(pi.getAllTools().map(tool => tool.name));
+		const unavailable = names.filter(name => !registered.has(name));
+		if (unavailable.length > 0) {
+			return {
+				isError: true,
+				content: [{ type: "text" as const, text: `Cannot enable unavailable tools: ${unavailable.join(", ")}.` }],
+				details: { unavailable },
+			};
+		}
+
+		try {
+			pi.setActiveTools([...new Set([...pi.getActiveTools(), ...names])]);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			return {
+				isError: true,
+				content: [{ type: "text" as const, text: `Activation failed: ${message}.` }],
+				details: { error: message },
+			};
+		}
+
+		const active = new Set(pi.getActiveTools());
+		const missing = names.filter(name => !active.has(name));
+		return missing.length > 0
+			? {
+				isError: true,
+				content: [{ type: "text" as const, text: `Tools still inactive after activation: ${missing.join(", ")}.` }],
+				details: { missing },
 			}
-
-			try {
-				pi.setActiveTools([...new Set([...pi.getActiveTools(), ...names])]);
-			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
-				return {
-					isError: true,
-					content: [{ type: "text" as const, text: `Activation failed: ${message}.` }],
-					details: { error: message },
-				};
-			}
-
-			const active = new Set(pi.getActiveTools());
-			const missing = names.filter(name => !active.has(name));
-			return missing.length > 0
-				? {
-					isError: true,
-					content: [{ type: "text" as const, text: `Tools still inactive after activation: ${missing.join(", ")}.` }],
-					details: { missing },
-				}
-				: {
-					content: [{ type: "text" as const, text: `Enabled: ${names.join(", ")}.` }],
-					details: { enabled: names },
-				};
-		},
-	});
+			: {
+				content: [{ type: "text" as const, text: `Enabled: ${names.join(", ")}.` }],
+				details: { enabled: names },
+			};
+	}
+	if (!loaderRegistered) registerLoader(pi, tools, execute);
 
 	function loaderAvailable(): boolean {
 		return pi.getAllTools().some(tool => tool.name === LOADER_NAME);
@@ -182,4 +160,5 @@ export function registerWebToolActivation(pi: ExtensionAPI, tools: ReadonlyArray
 			// Best effort: preserve the current selection if Pi rejects the update.
 		}
 	});
+	return { execute, restore: decide };
 }
