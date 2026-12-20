@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { extractContent } from "../extract.ts";
 
-const indexSrc = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+const indexSrc = ["index", "runtime", "extension-config"].map(name => readFileSync(new URL(`../${name}.ts`, import.meta.url), "utf8")).join("\n");
 const lookup = async () => [{ address: "93.184.216.34", family: 4 }];
 const originalFetch = globalThis.fetch;
 

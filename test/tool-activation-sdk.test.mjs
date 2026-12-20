@@ -25,7 +25,7 @@ async function withNativeEnv(config, run) {
 	}
 }
 
-function nativeHarness({ api, compat, models: fauxModels } = {}) {
+function nativeHarness({ api, compat, models: fauxModels, entry = extensionPath } = {}) {
 	const faux = fauxProvider({ api, models: fauxModels });
 	const models = createModels();
 	models.setProvider(faux.provider);
@@ -44,7 +44,7 @@ function nativeHarness({ api, compat, models: fauxModels } = {}) {
 		systemText: context.messages.filter(message => message.role === "system").map(getSystemMessageText).join("\n\n"),
 	});
 	async function start({ extensions, sessionManager, reason, noTools, extensionFactories }) {
-		const loader = new DefaultResourceLoader({ cwd: root, agentDir: root, additionalExtensionPaths: extensions ? [extensionPath] : [], noExtensions: !extensions, extensionFactories });
+		const loader = new DefaultResourceLoader({ cwd: root, agentDir: root, additionalExtensionPaths: extensions ? [entry] : [], noExtensions: !extensions, extensionFactories });
 		await loader.reload();
 		const { session, extensionsResult } = await createAgentSession({
 			cwd: root,
@@ -63,9 +63,9 @@ function nativeHarness({ api, compat, models: fauxModels } = {}) {
 	return { faux, requests, captureRequest, start };
 }
 
-async function runNative(config = {}) {
+async function runNative(config = {}, entry = extensionPath) {
 	return withNativeEnv({ toolActivation: "dynamic", ...config }, async () => {
-		const { faux, requests, captureRequest, start } = nativeHarness();
+		const { faux, requests, captureRequest, start } = nativeHarness({ entry });
 		faux.setResponses([
 			(context) => {
 				captureRequest(context);
@@ -82,6 +82,44 @@ async function runNative(config = {}) {
 		return requests;
 	});
 }
+
+test("native Pi accepts the bootstrap JSON schema and can add tools after binding", async () => {
+	const requests = await runNative({ toolActivation: "auto", toolNames: { webSearch: "research" } }, new URL("../bootstrap.ts", import.meta.url).pathname);
+	assert.deepEqual(requests[0].tools.map(tool => tool.name), ["web_enable"]);
+	assert.deepEqual(requests[1].tools.map(tool => tool.name), ["web_enable", "research", "source_check", "fetch_content", "get_search_content"]);
+});
+
+test("the bootstrap registers configured eager tools before the first request", async () => {
+	await withNativeEnv({ toolActivation: "eager", webSearch: { enabled: false } }, async () => {
+		const { start } = nativeHarness({ entry: new URL("../bootstrap.ts", import.meta.url).pathname });
+		const session = await start({ extensions: true, sessionManager: SessionManager.inMemory(root), reason: "startup", noTools: "builtin" });
+		try {
+			assert.deepEqual(session.getActiveToolNames(), ["fetch_content", "get_search_content"]);
+		} finally {
+			session.dispose();
+		}
+	});
+});
+
+test("the bootstrap restores renamed tools on resume without adding the loader to an eager transcript", async () => {
+	await withNativeEnv({ toolActivation: "eager", toolNames: { webSearch: "research" } }, async () => {
+		const { faux, start, captureRequest, requests } = nativeHarness({ entry: new URL("../bootstrap.ts", import.meta.url).pathname });
+		const reply = context => {
+			captureRequest(context);
+			return fauxAssistantMessage("done");
+		};
+		faux.setResponses([reply, reply]);
+		const sessionManager = SessionManager.inMemory(root);
+		const before = await start({ extensions: true, sessionManager, reason: "startup", noTools: "builtin" });
+		await before.prompt("first");
+		before.dispose();
+		writeFileSync(join(root, "web-search.json"), JSON.stringify({ toolNames: { webSearch: "research" } }));
+		const resumed = await start({ extensions: true, sessionManager, reason: "resume", noTools: "builtin" });
+		await resumed.prompt("second");
+		resumed.dispose();
+		assert.deepEqual(requests[1].tools.map(tool => tool.name), ["research", "source_check", "fetch_content", "get_search_content"]);
+	});
+});
 
 test("native Pi sends configured web schemas on the request immediately after activation", async () => {
 	const requests = await runNative();

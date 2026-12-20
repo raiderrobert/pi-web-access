@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { resolveWebSearchWorkflow } from "../curator-run.ts";
 
-const indexSrc = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+const indexSrc = ["index", "runtime", "extension-config"].map(name => readFileSync(new URL(`../${name}.ts`, import.meta.url), "utf8")).join("\n");
 const coreSrc = readFileSync(new URL("../web-tool-core.ts", import.meta.url), "utf8");
 const readmeSrc = readFileSync(new URL("../README.md", import.meta.url), "utf8");
 

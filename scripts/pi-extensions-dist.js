@@ -4,7 +4,7 @@
 // Used by the publish lifecycle so published installs load the precompiled
 // bundle while development keeps jiti live-transpiling TypeScript:
 //   prepublishOnly -> node scripts/pi-extensions-dist.js dist
-//   postpublish    -> node scripts/pi-extensions-dist.js index.ts
+//   postpublish    -> node scripts/pi-extensions-dist.js bootstrap.ts
 //
 // npm applies publishConfig only to a known field set (registry, access,
 // tag, ...), so the nested pi.extensions switch is done by rewriting the

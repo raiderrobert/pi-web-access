@@ -42,7 +42,7 @@ async function createFixture(mode) {
 	const root = await mkdtemp(join(tmpdir(), "pi-web-access-publish-"));
 	const bin = join(root, "bin");
 	await mkdir(bin);
-	await writeFile(join(root, "package.json"), `${JSON.stringify({ type: "module", pi: { extensions: ["./index.ts"] } }, null, 2)}\n`);
+	await writeFile(join(root, "package.json"), `${JSON.stringify({ type: "module", pi: { extensions: ["./bootstrap.ts"] } }, null, 2)}\n`);
 
 	const fakeNpm = join(bin, "fake-npm.mjs");
 	await writeFile(fakeNpm, `#!/usr/bin/env node
@@ -95,7 +95,7 @@ async function runScenario({ exitCode, signal }) {
 	let fakePid;
 	try {
 		const before = JSON.parse(await readFile(join(fixture.root, "package.json"), "utf8"));
-		assert.deepEqual(before.pi.extensions, ["./index.ts"]);
+		assert.deepEqual(before.pi.extensions, ["./bootstrap.ts"]);
 
 		child = spawn(process.execPath, [publishScript, "--tag", "next"], {
 			cwd: fixture.root,
@@ -117,7 +117,7 @@ async function runScenario({ exitCode, signal }) {
 		const result = await waitForClose(child);
 		assert.equal(result.code, signal === "SIGINT" ? 130 : signal === "SIGTERM" ? 143 : exitCode);
 		const after = JSON.parse(await readFile(join(fixture.root, "package.json"), "utf8"));
-		assert.deepEqual(after.pi.extensions, ["./index.ts"]);
+		assert.deepEqual(after.pi.extensions, ["./bootstrap.ts"]);
 
 		if (signal) {
 			const terminated = JSON.parse(await readFile(join(fixture.root, "terminated"), "utf8"));
@@ -154,7 +154,7 @@ test("publish wrapper restores the manifest and exits 1 when npm cannot spawn", 
 		assert.equal(result.code, 1);
 		assert.match(stderr, /could not start npm publish/);
 		const manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-		assert.deepEqual(manifest.pi.extensions, ["./index.ts"]);
+		assert.deepEqual(manifest.pi.extensions, ["./bootstrap.ts"]);
 	} finally {
 		if (child?.exitCode === null && child?.signalCode === null) child.kill("SIGKILL");
 		await rm(root, { recursive: true, force: true });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const indexSrc = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+const indexSrc = ["index", "runtime", "renderers"].map(name => readFileSync(new URL(`../${name}.ts`, import.meta.url), "utf8")).join("\n");
 const readmeSrc = readFileSync(new URL("../README.md", import.meta.url), "utf8");
 
 test("web_search curator auto-open failures keep the curator alive with a manual URL", () => {

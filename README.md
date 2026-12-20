@@ -1086,18 +1086,18 @@ When `false`, a requested Curator session never tries to open a Glimpse window o
 
 ### Tool activation
 
-With dynamic activation, Pi starts a session with only the compact `web_enable` tool. Its guidance lists only the web capabilities enabled in `web-search.json`. The model can call it without a human toggle; the configured search, source-check, fetch, and stored-content tools then appear on the immediately following model request. Disabled tools stay unregistered, and alternate `toolNames` are preserved. Warm and resumed sessions retain their recorded tool selection, so a session recorded with web tools but without `web_enable` does not gain it after an upgrade. A session started before pi-web-access was installed gets the web tools and `web_enable` when resumed, as Pi does for any newly installed extension's tools.
+With dynamic activation, Pi starts a session with only the compact `web_enable` tool. Its guidance lists only the web capabilities enabled in `web-search.json`. The model can call it without a human toggle; the configured search, source-check, fetch, and stored-content tools then appear on the immediately following model request. Disabled tools stay unregistered, and alternate `toolNames` are preserved. Warm and resumed sessions retain their recorded tool selection, so a session recorded with web tools but without `web_enable` does not gain it after an upgrade. Sessions that predate this extension start with `web_enable` when resumed.
 
 Enabling the tools mid-conversation can cost a prompt-cache miss. Some models accept tools added partway through a conversation. For the others, Pi resends the whole conversation on the request after `web_enable`, which can invalidate the cached prefix for that request. Later requests can cache the updated conversation again.
 
 `"toolActivation"` in `web-search.json` picks the behavior:
 
-- `"auto"` (the default) uses dynamic activation when the session's model accepts added tools, according to Pi's model catalog. Otherwise every enabled web tool is available from the first request, so `web_enable` never causes that cache miss. The choice follows the model selected when a new session sends its first request; later switches, manual tool changes and resumed sessions keep their tools.
+- `"auto"` (the default) starts the installed extension with `web_enable`. The extension loads its full tool definitions and providers on the first web request, command, or shortcut. Use `"eager"` to avoid adding tools mid-conversation.
 - `"dynamic"` starts every new session with `web_enable`, even on models where enabling the tools can cause a cache miss.
 - `"eager"` never uses `web_enable` and keeps every enabled web tool available from the first request. It also suits models that rarely call `web_enable` on their own.
 - `"none"` never registers `web_enable` and declares no web tool. It requires `"toolExposure": "deferred"`, described below.
 
-Restart Pi after changing it. Dynamic activation needs Pi 0.86.0 or newer; older Pi logs a warning and keeps every enabled web tool available.
+Restart Pi after changing it. Dynamic activation needs Pi 0.86.0 or newer. On older versions, set `toolActivation` to `"eager"`.
 
 `"toolExposure": "deferred"` goes further: `web_search`, `source_check`, `fetch_content`, and `get_search_content` stay off every request until `web_enable` or Pi's `tool_search` loads them. `tool_search` only does this when it is enabled in Pi's settings, for example `"defaultTools": ["+tool_search"]`.
 
@@ -1156,7 +1156,8 @@ Bug fixes are welcome. New search or fetch providers are accepted only when they
 
 | File | Purpose |
 | ------ | --------- |
-| `index.ts` | Extension entry, tool definitions, commands, widget |
+| `bootstrap.ts`, `entry-config.ts` | Startup, commands, shortcuts, and `web_enable` |
+| `index.ts`, `runtime.ts` | Tool definitions and execution |
 | `curator-page.ts` | HTML/CSS/JS generation for the curator UI with markdown rendering |
 | `curator-server.ts` | Ephemeral HTTP server with SSE streaming and state machine |
 | `summary-review.ts` | Summary prompt construction, model-based draft generation, and deterministic fallback summary |

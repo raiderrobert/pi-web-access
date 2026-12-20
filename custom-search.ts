@@ -1,47 +1,17 @@
 import { hasCredentialSource } from "./credential-source.ts";
 import {
-	optionalString,
-	parseCustomProviders,
-	parseCustomProviderRequest,
 	readPath,
 	resolveCustomProviderKey,
 	sendCustomProviderRequest,
-	type CustomProviderRequestConfig,
 } from "./custom-provider-request.ts";
 import { applyDomainFilter } from "./domain-filter-normalization.ts";
 import type { SearchOptions, SearchResponse } from "./perplexity.ts";
 import { formatSearchResultsAsAnswer } from "./search-answer-formatting.ts";
 import { normalizeSearchResultCount } from "./search-result-count-normalization.ts";
-import { isRecord } from "./utils.ts";
 
-export interface CustomSearchProviderConfig extends CustomProviderRequestConfig {
-	results: string;
-	fields: { title: string; url: string; snippet?: string };
-}
-
-const RESULT_KEYS = ["results", "fields"];
+import type { CustomSearchProviderConfig } from "./custom-provider-config.ts";
+export { parseCustomSearchProviders, type CustomSearchProviderConfig } from "./custom-provider-config.ts";
 const SEARCH_TIMEOUT_MS = 60_000;
-
-function parseEntry(value: unknown, label: string): CustomSearchProviderConfig {
-	const request = parseCustomProviderRequest(value, label, RESULT_KEYS);
-	const entry = value as Record<string, unknown>;
-	const results = entry.results ?? "";
-	if (typeof results !== "string") throw new Error(`${label}.results must be a string path`);
-	const fields = entry.fields;
-	if (!isRecord(fields)) throw new Error(`${label}.fields must be an object with title and url`);
-	const unknownFields = Object.keys(fields).filter((key) => key !== "title" && key !== "url" && key !== "snippet");
-	if (unknownFields.length > 0) throw new Error(`${label}.fields has unknown field${unknownFields.length === 1 ? "" : "s"}: ${unknownFields.join(", ")}`);
-	const title = optionalString(fields, "title", `${label}.fields`);
-	const resultUrl = optionalString(fields, "url", `${label}.fields`);
-	if (title === undefined || resultUrl === undefined) throw new Error(`${label}.fields needs title and url`);
-	const snippet = optionalString(fields, "snippet", `${label}.fields`);
-	return { ...request, results, fields: { title, url: resultUrl, ...(snippet !== undefined ? { snippet } : {}) } };
-}
-
-/** Validates `customSearchProviders`; `reserved` holds names a custom provider may not take. */
-export function parseCustomSearchProviders(value: unknown, reserved: readonly string[], configPath: string): Map<string, CustomSearchProviderConfig> {
-	return parseCustomProviders("customSearchProviders", value, ["auto", "all", ...reserved], configPath, parseEntry);
-}
 
 export function isCustomSearchProviderAvailable(name: string, config: CustomSearchProviderConfig): boolean {
 	return config.apiKey === undefined || hasCredentialSource({ provider: name, configuredValue: config.apiKey });

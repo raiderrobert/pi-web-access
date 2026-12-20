@@ -10,7 +10,7 @@ import { findModelWithProviderRouting } from "../summary-model-scope.ts";
 import { generateSummaryDraft, resolveThinkingLevel, SUMMARY_GENERATION_DEADLINE_MS } from "../summary-review.ts";
 
 const indexUrl = new URL("../index.ts", import.meta.url).href;
-const indexSrc = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+const indexSrc = ["index", "runtime", "extension-config"].map(name => readFileSync(new URL(`../${name}.ts`, import.meta.url), "utf8")).join("\n");
 const readmeSrc = readFileSync(new URL("../README.md", import.meta.url), "utf8");
 const summarySrc = readFileSync(new URL("../summary-review.ts", import.meta.url), "utf8");
 const queryRewriteSrc = readFileSync(new URL("../query-rewrite.ts", import.meta.url), "utf8");
